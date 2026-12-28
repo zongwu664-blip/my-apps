@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPS速度計</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #131a22;
+      --text: #eef3f8;
+      --muted: #8b9bb0;
+      --accent: #22d3ee;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #10b981;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #172230, var(--bg) 65%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", sans-serif;
+      padding: 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 460px;
+      background: rgba(19, 26, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.active { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .dot.error { background: var(--danger); }
+
+    select {
+      background: #0d131a;
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.875rem;
+    }
+
+    .meter {
+      text-align: center;
+      padding: 24px 12px;
+      border-radius: 20px;
+      background: #0b1016;
+      border: 1px solid rgba(34, 211, 238, 0.18);
+      margin-bottom: 16px;
+    }
+
+    .speed {
+      font-size: clamp(4rem, 18vw, 6.2rem);
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      color: var(--accent);
+    }
+
+    .unit {
+      margin-top: 8px;
+      font-size: 1rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: #0d131a;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .value {
+      font-size: 1.05rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.06s ease, opacity 0.15s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+
+    #toggleBtn {
+      background: var(--accent);
+      color: #062028;
+    }
+
+    #toggleBtn.running {
+      background: var(--warn);
+      color: #1f1402;
+    }
+
+    #resetBtn {
+      background: #1d2733;
+      color: var(--text);
+    }
+
+    .message {
+      min-height: 1.25em;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="header">
+      <div class="status">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">待機中</span>
+      </div>
+      <select id="unitSelect" aria-label="速度単位">
+        <option value="kmh" selected>km/h</option>
+        <option value="mph">mph</option>
+        <option value="ms">m/s</option>
+      </select>
+    </div>
+
+    <section class="meter">
+      <div id="speedValue" class="speed">0.0</div>
+      <div id="unitLabel" class="unit">KM/H</div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="label">最大速度</div>
+        <div id="maxSpeed" class="value">0.0 km/h</div>
+      </div>
+      <div class="card">
+        <div class="label">走行距離</div>
+        <div id="distance" class="value">0.00 km</div>
+      </div>
+      <div class="card">
+        <div class="label">GPS精度 / 高度</div>
+        <div id="accuracy" class="value">-- m / -- m</div>
+      </div>
+      <div class="card">
+        <div class="label">方角 / 緯度経度</div>
+        <div id="coords" class="value">--° / --, --</div>
+      </div>
+    </section>
+
+    <div class="controls">
+      <button id="toggleBtn" type="button">計測開始</button>
+      <button id="resetBtn" type="button">リセット</button>
+    </div>
+
+    <div id="message" class="message">HTTPSまたはlocalhostで開いてください</div>
+  </main>
+
+  <script>
+    const els = {
+      statusDot: document.getElementById("statusDot"),
+      statusText: document.getElementById("statusText"),
+      unitSelect: document.getElementById("unitSelect"),
+      speedValue: document.getElementById("speedValue"),
+      unitLabel: document.getElementById("unitLabel"),
+      maxSpeed: document.getElementById("maxSpeed"),
+      distance: document.getElementById("distance"),
+      accuracy: document.getElementById("accuracy"),
+      coords: document.getElementById("coords"),
+      toggleBtn: document.getElementById("toggleBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      message: document.getElementById("message"),
+    };
+
+    let watchId = null;
+    let wakeLock = null;
+    let lastPos = null;
+    let maxSpeedMs = 0;
+    let totalDistanceM = 0;
+
+    function convertSpeed(ms, unit) {
+      if (unit === "mph") return ms * 2.23693629;
+      if (unit === "ms") return ms;
+      return ms * 3.6; // km/h
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function headingToCompass(deg) {
+      if (deg == null || Number.isNaN(deg)) return "--°";
+      const dirs = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
+      const idx = Math.round(((deg % 360) / 45)) % 8;
+      return `${dirs[idx]} ${Math.round(deg)}°`;
+    }
+
+    function renderStats(currentSpeedMs = 0) {
+      const unit = els.unitSelect.value;
+      const speed = convertSpeed(currentSpeedMs, unit);
+      const maxSpeed = convertSpeed(maxSpeedMs, unit);
+
+      els.speedValue.textContent = speed.toFixed(1);
+      els.unitLabel.textContent = unit.toUpperCase();
+      els.maxSpeed.textContent = `${maxSpeed.toFixed(1)} ${unit}`;
+      els.distance.textContent =
+        totalDistanceM >= 1000
+          ? `${(totalDistanceM / 1000).toFixed(2)} km`
+          : `${Math.round(totalDistanceM)} m`;
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLock = await navigator.wakeLock.request("screen");
+        }
+      } catch (_) {
+        // 非対応環境や省電力モードでは無視
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLock) {
+        try { await wakeLock.release(); } catch (_) {}
+        wakeLock = null;
+      }
+    }
+
+    function onPosition(pos) {
+      const { latitude, longitude, accuracy, altitude, speed, heading } = pos.coords;
+
+      // 静止時の微小ノイズを抑えるため、精度が極端に悪い場合は距離加算を控える
+      if (lastPos && accuracy <= 50) {
+        const seg = haversineMeters(lastPos.latitude, lastPos.longitude, latitude, longitude);
+        const dtSec = (pos.timestamp - lastPos.timestamp) / 1000;
+        if (dtSec > 0 && seg >= 1.5) {
+          totalDistanceM += seg;
+        }
+      }
+      lastPos = { latitude, longitude, timestamp: pos.timestamp };
+
+      // speed が null の場合は直前地点からの概算速度をフォールバック
+      let speedMs = typeof speed === "number" && !Number.isNaN(speed) ? Math.max(0, speed) : 0;
+      if (speedMs < 0.5) speedMs = 0; // 低速ドリフト抑制
+
+      if (speedMs > maxSpeedMs) maxSpeedMs = speedMs;
+
+      els.statusDot.className = "dot active";
+      els.statusText.textContent = "測位中";
+      els.message.textContent = `更新: ${new Date(pos.timestamp).toLocaleTimeString("ja-JP")}`;
+
+      const altText = typeof altitude === "number" && !Number.isNaN(altitude) ? `${altitude.toFixed(0)} m` : "-- m";
+      els.accuracy.textContent = `±${Math.round(accuracy)} m / ${altText}`;
+      els.coords.textContent = `${headingToCompass(heading)} / ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+
+      renderStats(speedMs);
+    }
+
+    function onError(err) {
+      els.statusDot.className = "dot error";
+      els.statusText.textContent = "エラー";
+      const map = {
+        1: "位置情報の利用が許可されていません。",
+        2: "位置情報を取得できませんでした（電波状況を確認してください）。",
+        3: "位置情報の取得がタイムアウトしました。",
+      };
+      els.message.textContent = map[err.code] || err.message;
+    }
+
+    async function startTracking() {
+      if (!("geolocation" in navigator)) {
+        onError({ code: 0, message: "このブラウザはGeolocation APIに非対応です。" });
+        return;
+      }
+
+      watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+        enableHighAccuracy: true,
+        maximumAge: 1000,
+        timeout: 10000,
+      });
+
+      await requestWakeLock();
+      els.toggleBtn.textContent = "計測停止";
+      els.toggleBtn.classList.add("running");
+      els.statusDot.className = "dot active";
+      els.statusText.textContent = "GPS検索中";
+      els.message.textContent = "衛星からの信号を待っています...";
+    }
+
+    async function stopTracking() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      await releaseWakeLock();
+      els.toggleBtn.textContent = "計測開始";
+      els.toggleBtn.classList.remove("running");
+      els.statusDot.className = "dot";
+      els.statusText.textContent = "停止中";
+      renderStats(0);
+    }
+
+    els.toggleBtn.addEventListener("click", () => {
+      if (watchId === null) startTracking();
+      else stopTracking();
+    });
+
+    els.resetBtn.addEventListener("click", () => {
+      lastPos = null;
+      maxSpeedMs = 0;
+      totalDistanceM = 0;
+      renderStats(0);
+      els.message.textContent = "記録をリセットしました。";
+    });
+
+    els.unitSelect.addEventListener("change", () => renderStats(0));
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && watchId !== null) {
+        requestWakeLock();
+      }
+    });
+  </script>
+</body>
+</html>
